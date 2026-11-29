@@ -1,0 +1,58 @@
+{
+  "nutcheck": "0.1.0",
+  "mint": "https://mint.lemonfizz.st",
+  "slug": "mint.lemonfizz.st",
+  "started": "2026-11-29T12:52:24+00:00",
+  "duration_s": 40.0,
+  "reachable": true,
+  "grade": "A",
+  "partial": true,
+  "reasons": [],
+  "counts": {
+    "pass": 0,
+    "fail": 0,
+    "warn": 0,
+    "skip": 0,
+    "error": 1
+  },
+  "errors": [
+    "nutcheck.inconclusive"
+  ],
+  "spent_sat": 0,
+  "requests": 0,
+  "rate_limited": 0,
+  "mint_info": {
+    "name": null,
+    "pubkey": null,
+    "version": null,
+    "description": null,
+    "contact": null,
+    "nuts": [],
+    "keysets": []
+  },
+  "results": [
+    {
+      "id": "nutcheck.inconclusive",
+      "title": "Mint answered every request",
+      "nut": "-",
+      "severity": "info",
+      "status": "error",
+      "summary": "Run incomplete: GET /v1/info: no answer in time. The remaining checks were not run. This is not a mark against the mint; it usually means the mint was busy or limits how fast one client may send requests.",
+      "funded": false,
+      "evidence": {},
+      "category": "Info"
+    },
+    {
+      "id": "mint.funded",
+      "title": "Funding invoice paid",
+      "nut": "04",
+      "severity": "info",
+      "status": "skip",
+      "summary": "Not funded: 51 sat from an earlier run are still waiting to be paid back from this mint (its Lightning payment to NutCheck's wallet failed). Paid checks resume once they come back.",
+      "funded": true,
+      "evidence": {},
+      "category": "Issuing"
+    }
+  ],
+  "payback_pending": 51
+}
