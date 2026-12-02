@@ -10,7 +10,8 @@ Safety rules:
 - a mint still holding stashed ecash from a failed pay-back is not funded again until that ecash comes back,
   so a mint that can't pay out ties up at most one run's budget;
 - mints may be tested in parallel: wallet calls and the counters are serialised by one lock;
-- every problem becomes a funding alert, which fails the workflow so the owner is emailed.
+- every new problem becomes a funding alert, which fails the workflow so the owner is emailed. A stash that
+  still can't be paid back is retried every funded run but only re-alerted once a week (see `stuck`).
 """
 from __future__ import annotations
 
@@ -37,6 +38,7 @@ PAYBACK_SETTLE_WAIT = 120  # after a timeout or PENDING, keep asking the mint ho
 # NWC error codes that mean the wallet itself can't pay anything right now (as opposed to one invoice failing)
 WALLET_DOWN = {"INSUFFICIENT_BALANCE", "QUOTA_EXCEEDED", "UNAUTHORIZED", "RESTRICTED", "RATE_LIMITED",
                "NOT_IMPLEMENTED", "RELAY_REJECTED"}
+STUCK_REMINDER_WEEKDAY = 0  # Monday (UTC): the one day stashes that still can't come back are alerted again
 MAX_PAY_FAILURES = 3  # this many funding payments failing in a row looks like the wallet, not the mints
 MAX_PAYBACK_FAILURES = 3  # more than this many mints failing to pay back in one run looks like our bug: stop
 _RETRYABLE = (NWCError, MintError, Inconclusive, OSError, TimeoutError, ConnectionError, httpx.TransportError)
@@ -59,6 +61,7 @@ class Funder:
         self.paid_back = 0
         self.stopped: str | None = None
         self.alerts: list[str] = []
+        self.stuck: list[dict] = []  # stashes recover() could not pay back: {"file", "mint", "amount", "why"}
         self.payback_failures = 0
         self.pay_failures = 0  # consecutive funding payments that failed
         self._lock = threading.RLock()
@@ -137,11 +140,13 @@ class Funder:
                 self.payback_failures += 1
             too_many = self.payback_failures >= MAX_PAYBACK_FAILURES
         unsafe = stash_on_failure and not out.get("stashed")  # the ecash is nowhere but on the mint
+        out["why"] = why
         if isinstance(last, NWCError) or unsafe or too_many:
             self.stop(why + ("" if not too_many else f"; {self.payback_failures} pay-backs failed this run"))
-        else:
+        elif stash_on_failure:
             with self._lock:
                 self.alerts.append(why)  # this mint's problem: its ecash is safe, the other mints go on
+        # else: a stash retried by recover(), already alerted when it was made; recover() records it in `stuck`
         return out
 
     def _melt_back(self, wallet: Wallet, label: str) -> dict | None:
@@ -251,6 +256,7 @@ class Funder:
                 body, wallet = self._open(path)
             except _RETRYABLE as e:
                 lines.append(f"{path.name}: mint not usable yet ({e}); will retry next run")
+                self._stuck(path, body, f"mint not usable: {e}")
                 continue
             if not wallet.proofs:
                 path.unlink()
@@ -261,5 +267,20 @@ class Funder:
                 path.unlink()
                 lines.append(f"{path.name}: recovered {res['returned']} sat")
             else:
-                lines.append(f"{path.name}: still failing; will retry next run")
+                lines.append(f"{path.name}: still failing; will retry next run ({res.get('why', '')})")
+                self._stuck(path, body, res.get("why", ""))
         return lines
+
+    def _stuck(self, path: Path, body: dict, why: str):
+        with self._lock:
+            self.stuck.append({"file": path.name, "mint": body.get("mint", ""), "amount": body.get("amount", 0),
+                               "created": body.get("created", ""), "why": why})
+
+    def stuck_reminder(self) -> str | None:
+        """One alert line summing up the stashes that still can't be paid back, or None if there are none."""
+        if not self.stuck:
+            return None
+        parts = [f"{s['mint'].removeprefix('https://')} {s['amount']} sat since {s['created'][:10] or '?'}"
+                 for s in self.stuck]
+        return (f"{len(self.stuck)} stash(es), {sum(s['amount'] for s in self.stuck)} sat, still can't be paid "
+                f"back (weekly reminder; retried every funded run): " + "; ".join(parts))

@@ -213,7 +213,7 @@ def cmd_sweep(argv):
                         stash_dir=base / cfg.get("stash_dir", "stash"))
         for line in funder.recover():
             print(f"stash: {line}")
-            if "recovered" not in line and "nothing left" not in line:
+            if "cannot decrypt" in line:  # still-failing stashes are summed up weekly, below
                 funder.alerts.append(f"stash: {line}")
     crashed: list[str] = []
 
@@ -288,6 +288,15 @@ def cmd_sweep(argv):
     if funder:
         print(f"NWC: paid out {funder.paid_out} sat, paid back {funder.paid_back} sat"
               + (f"; funding stopped: {funder.stopped}" if funder.stopped else ""))
+        if funder.stopped:
+            funder.alerts.append("funding stopped, so no further mints were funded in this run. "
+                                 "Check the NWC wallet's balance and history.")
+        from .funding import STUCK_REMINDER_WEEKDAY
+        reminder = funder.stuck_reminder()
+        if reminder:
+            print(f"stash: {reminder}")
+            if datetime.now(timezone.utc).weekday() == STUCK_REMINDER_WEEKDAY:
+                funder.alerts.append(reminder)
         if a.funding_alerts:
             Path(a.funding_alerts).write_text("".join(f"Funding: {x}\n" for x in funder.alerts))
     if crashed:
