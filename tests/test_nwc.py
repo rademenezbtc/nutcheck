@@ -205,9 +205,19 @@ def test_mint_that_cannot_pay_out_does_not_stop_the_rest(tmp_path, monkeypatch):
         assert cmd_sweep([str(tmp_path / "sc.json"), "--nwc"]) == 0
         assert len(w.paid) == 2, "both mints funded although the first pay-back failed"
         assert len(list((tmp_path / "stash").glob("*.nutstash"))) == 2
-        # next run: the stashes still can't come back, so those mints are not funded again
-        assert cmd_sweep([str(tmp_path / "sc.json"), "--nwc"]) == 0
+        # next run: the stashes still can't come back, so those mints are not funded again,
+        # and the failure that was already alerted is not alerted again (only in the weekly reminder)
+        from datetime import datetime, timezone
+        today = datetime.now(timezone.utc).weekday()
+        alerts = tmp_path / "funding-alerts.txt"
+        monkeypatch.setattr(funding, "STUCK_REMINDER_WEEKDAY", (today + 1) % 7)
+        assert cmd_sweep([str(tmp_path / "sc.json"), "--nwc", "--funding-alerts", str(alerts)]) == 0
         assert len(w.paid) == 2
+        assert alerts.read_text() == ""
+        monkeypatch.setattr(funding, "STUCK_REMINDER_WEEKDAY", today)
+        assert cmd_sweep([str(tmp_path / "sc.json"), "--nwc", "--funding-alerts", str(alerts)]) == 0
+        assert len(w.paid) == 2
+        assert alerts.read_text().count("\n") == 1 and "2 stash(es)" in alerts.read_text()
     latest = {}
     for p in sorted((tmp_path / "reports").rglob("*.json")):
         latest[p.parent.name] = json.loads(p.read_text())

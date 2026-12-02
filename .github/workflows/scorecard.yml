@@ -139,8 +139,10 @@ jobs:
         run: |
           echo "::error::NutCheck found something that needs a person:"
           printf '%s\n' "$ALERTS"
-          echo
-          echo "Serious mint failure: details are withheld from the site until the date shown. Contact the operator"
-          echo "privately, then add  \"notified\": \"<date>\"  to that mint in scorecard.json and push."
-          echo "Funding problem: no further mints were funded in this run. Check the NWC wallet's balance and history."
+          # Each line says what to do; the hint below only appears when it applies.
+          if grep -q "serious failure first seen" <<<"$ALERTS"; then
+            echo
+            echo "Serious mint failure: details are withheld from the site until the date shown. Contact the operator"
+            echo "privately, then add  \"notified\": \"<date>\"  to that mint in scorecard.json and push."
+          fi
           exit 1
