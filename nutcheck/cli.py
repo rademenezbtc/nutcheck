@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from . import __version__, checks_free, checks_funded
+from .bolt11 import invoice_sat
 from .client import Inconclusive, MintClient
 from .grade import grade
 from .model import Result, Severity, Status
@@ -40,10 +41,12 @@ def mint_slug(url: str) -> str:
     return s.lower()
 
 
-def audit(url: str, *, free_only=False, fund=64, wait=600.0, on_invoice=None, preload=None, expect_payment=False):
-    """Run every check against one mint. Returns (report dict, wallet holding leftover proofs)."""
+def audit(url: str, *, free_only=False, fund=64, wait=600.0, on_invoice=None, preload=None, expect_payment=False,
+          unit: str | None = None):
+    """Run every check against one mint. Returns (report dict, wallet holding leftover proofs).
+    unit: test in this unit; None picks sat, or the mint's Lightning-issued unit if it has no sat keyset."""
     client = MintClient(url)
-    wallet = Wallet(client)
+    wallet = Wallet(client, unit=unit or "sat", auto_unit=unit is None)
     started = time.time()
     results: list[Result] = []
     info: dict = {}
@@ -81,7 +84,9 @@ def audit(url: str, *, free_only=False, fund=64, wait=600.0, on_invoice=None, pr
         "duration_s": round(time.time() - started, 1),
         "reachable": reachable,
         **g,
-        "spent_sat": (fund + preloaded - wallet.balance) if issued else 0,
+        "unit": wallet.unit,
+        "lightning_melt": checks_funded.lightning_melt(info, wallet.unit),
+        "spent_sat": (fund + preloaded - wallet.balance) if issued else 0,  # in `unit` (sat for most mints)
         "requests": len(client.log),
         "rate_limited": client.rate_limited,
         "mint_info": {
@@ -150,6 +155,7 @@ def cmd_check(argv):
     ap.add_argument("--fund", type=int, default=64, metavar="SATS",
                     help="sats to mint for funded checks (default 64; most comes back as leftover ecash)")
     ap.add_argument("--free-only", action="store_true", help="run only checks that cost nothing")
+    ap.add_argument("--unit", help="unit to test in (default: sat, or the mint's own unit if it has no sat keyset)")
     ap.add_argument("--wait", type=float, default=600, help="seconds to wait for the funding invoice")
     ap.add_argument("--json", metavar="FILE", help="write the full report (with evidence) as JSON")
     ap.add_argument("--save", metavar="DIR", help="also save the report under DIR/<mint>/<timestamp>.json")
@@ -159,16 +165,18 @@ def cmd_check(argv):
     a = ap.parse_args(argv)
 
     def on_invoice(invoice, amount):
-        print(f"\nPay this invoice ({amount} sat) to run the funded checks:\n\n{invoice}\n", flush=True)
+        sats = invoice_sat(invoice)
+        print(f"\nPay this invoice ({sats if sats is not None else amount} sat) to run the funded checks:"
+              f"\n\n{invoice}\n", flush=True)
 
     host = urlparse(a.mint if "://" in a.mint else "https://" + a.mint).hostname or ""
     local = host in ("localhost", "127.0.0.1", "::1") or host.endswith(".local")  # a dev mint on FakeWallet
     report, wallet = audit(a.mint, free_only=a.free_only, fund=a.fund, wait=a.wait, on_invoice=on_invoice,
-                           expect_payment=not local)
+                           expect_payment=not local, unit=a.unit)
     print_report(report, sys.stdout.isatty() and not a.no_color)
     if wallet.proofs and a.leftover != "/dev/null":
         Path(a.leftover).write_text(wallet.export_token() + "\n")
-        print(f"\n  {wallet.balance} sat of leftover ecash saved to {a.leftover}")
+        print(f"\n  {wallet.balance} {wallet.unit} of leftover ecash saved to {a.leftover}")
     if a.json:
         Path(a.json).write_text(json.dumps(report, indent=2))
         print(f"  Report written to {a.json}")
@@ -239,7 +247,8 @@ def cmd_sweep(argv):
         wallet = None
         try:
             report, wallet = audit(m["url"], free_only=free_only, fund=m.get("fund", 64), wait=m.get("wait", 60),
-                                   on_invoice=on_invoice, preload=preload, expect_payment=(mode == "nwc"))
+                                   on_invoice=on_invoice, preload=preload, expect_payment=(mode == "nwc"),
+                                   unit=m.get("unit"))
             if mode == "nwc" and funder is not None and not free_run and not held and not use_nwc:
                 report["results"].append(Result(
                     "mint.funded", "Funding invoice paid", "04", Severity.INFO, Status.SKIP,
@@ -253,7 +262,8 @@ def cmd_sweep(argv):
                 report["payback_pending"] = held
             if funder and mode == "nwc" and not free_only:  # never pay a test mint's fake ecash into the real wallet
                 report["funding"] = {"source": "nwc", "paid_in": paid[0], "funded": paid[0] > 0,
-                                     "carried_in": sum(p.amount for p in preload), **funder.pay_back(wallet, slug)}
+                                     "carried_in": sum(p.amount for p in preload), "unit": wallet.unit,
+                                     **funder.pay_back(wallet, slug, can_melt=report.get("lightning_melt", True))}
             path = save_report(report, reports_dir)
             save_leftover(wallet, wallet_dir / f"{slug}.tokens")
         except Exception as e:  # noqa: BLE001  one mint must never stop the sweep or lose its ecash
@@ -272,7 +282,9 @@ def cmd_sweep(argv):
         fund_note = ""
         if report.get("funding"):
             f = report["funding"]
-            fund_note = f" [nwc: returned {f['returned']} of {f['leftover']} sat{'' if f['ok'] else ', PAY-BACK FAILED'}]"
+            fund_note = (f" [nwc: kept {f['kept']} {f.get('unit', 'sat')} for the next run (no Lightning melt)]"
+                         if f.get("kept") else
+                         f" [nwc: returned {f['returned']} of {f['leftover']} sat{'' if f['ok'] else ', PAY-BACK FAILED'}]")
         print(f"{report['grade']:<3} {slug:<40} {'partial ' if report['partial'] else ''}→ {path}{fund_note}", flush=True)
 
     todo = [m for m in cfg["mints"] if not a.only or mint_slug(m["url"]) in a.only]

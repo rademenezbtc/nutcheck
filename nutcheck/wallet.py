@@ -63,6 +63,7 @@ class Wallet:
     client: MintClient
     unit: str = "sat"
     keysets: dict[str, Keyset] = field(default_factory=dict)
+    auto_unit: bool = False  # pick the unit from the mint's keysets and info once they are loaded (choose_unit)
     proofs: list[Proof] = field(default_factory=list)
     signature_problems: list[str] = field(default_factory=list)
 
@@ -78,6 +79,18 @@ class Wallet:
                 final_expiry=m.get("final_expiry", ks.get("final_expiry")),
             )
         return self.keysets
+
+    def choose_unit(self, info: dict) -> str:
+        """The unit to test in: sat when the mint has an active sat keyset, otherwise an active unit the mint
+        issues for Lightning (a NUT-04 bolt11 method), e.g. a mint selling only `tih` hash vouchers."""
+        units = {k.unit for k in self.keysets.values() if k.active and k.unit}
+        if "sat" in units:
+            return "sat"
+        bolt11 = {m.get("unit") for m in info.get("nuts", {}).get("4", {}).get("methods", []) or []
+                  if m.get("method") == "bolt11"}
+        for unit in sorted(units & bolt11) or sorted(units):
+            return unit
+        return self.unit
 
     @property
     def active(self) -> Keyset:

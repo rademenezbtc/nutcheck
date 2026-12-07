@@ -47,6 +47,7 @@ MODES = {
     "sigall_legacy": "accept SIG_ALL spends only when signed over the pre-Nov-2025 message (secrets and B_ only)",
     "payout_fail": "refuse every melt with 'Payment failed', like a mint whose Lightning node can't route out",
     "min_mint_100": "advertise and enforce a 100-sat minimum mint amount, like mint.sovran.money",
+    "no_ln_melt": "list only a non-Lightning melt method and refuse bolt11 melts, like mint.hashu.io (not a fault)",
     "slow_melt": "answer melts only after a 4 s delay (the payment itself completes at once), like a slow Lightning payout",
     "await_payment": "report mint quotes unpaid until POST /__paid marks the invoice paid (for wallet tests)",
     "rate_limit_burst": "answer 429 to every 8th request, twice in a row (a mint with a strict nginx limit)",
@@ -189,6 +190,9 @@ async def handle(request: Request):
         return JSONResponse({"detail": f"Amount must be between `100` and `100000` is `{req_json['amount']}`",
                              "code": 11006}, 400)
 
+    if path.startswith("/v1/melt/") and "bolt11" in path and on("no_ln_melt"):
+        return JSONResponse({"detail": "bolt11 melts are not supported by this mint", "code": 11000}, 400)
+
     if path == "/v1/melt/bolt11" and on("payout_fail"):
         return JSONResponse({"detail": "Payment failed", "code": 20004}, 400)
 
@@ -222,6 +226,9 @@ async def handle(request: Request):
     if path == "/v1/info" and on("min_mint_100"):
         for m in data["nuts"]["4"]["methods"]:
             m["min_amount"], m["max_amount"] = 100, 100000
+    if path == "/v1/info" and on("no_ln_melt"):
+        units = sorted({m["unit"] for m in data["nuts"].get("5", {}).get("methods", [])} or {"sat"})
+        data["nuts"]["5"] = {"methods": [{"method": "voucher", "unit": u} for u in units], "disabled": False}
     if path == "/v1/info" and on("info_lie"):
         data["nuts"]["7"] = {"supported": True}
     if path.startswith("/v1/mint/quote/bolt11") and on("quote_lock_ignore") and status == 200:

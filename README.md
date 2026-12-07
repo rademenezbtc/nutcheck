@@ -9,7 +9,7 @@
 
 [![Nut November 2026: honorable mention](assets/nut-november-honorable-mention.svg)](#built-for-nut-november-2026)
 
-**Live scorecard: [nutcheck.org](https://nutcheck.org)**: 35 public mints on real Lightning, all with paid checks; free and paid checks (with real sats) run daily.
+**Live scorecard: [nutcheck.org](https://nutcheck.org)**: 36 public mints, all with paid checks over real Lightning; free and paid checks (with real sats) run daily.
 
 **▶ [Watch the 1-minute demo](https://nutcheck.org/demo/)**: the live scorecard, a CDK mint's evidence, the fixes CDK shipped after NutCheck's reports, the new checks, and proof that NutCheck catches a mint that breaks the protocol.
 
@@ -80,9 +80,11 @@ A funded run costs about 15–18 sat: input fees and Lightning fees, plus 2 sat 
 
 | Free | Funded |
 |---|---|
-| HTTPS · info well formed, clock skew · keys are valid points · no key reuse · keyset ID re-derivation (v1, v2 and legacy base64 aliases) · active keyset · **forged proof refused** · claimed NUT endpoints answer · NUT-17 WebSocket answers and sends the current state first | invoice must really be paid before ecash is issued (catches fake Lightning) · paid quote issues full amount · quote can't be minted twice · DLEQ on mint/swap/change · outputs > inputs refused · advertised fee is the real fee · double spend and duplicate input refused · checkstate shows SPENT · P2PK: no sig / wrong key / 1-of-2 / refund-before-locktime / duplicate tag all refused, valid spends accepted · SIG_ALL: per-input signatures and outputs swapped after signing refused, one signature over the whole swap accepted (the pre-November-2025 message as a fallback, a warning only) · HTLC: wrong/no preimage, missing receiver sig, refund before locktime refused; refund key alone works after locktime · melt pays · overpaid fees returned · NUT-20: a key-locked quote won't mint without its signature (tested on the melt's own internal quote, so it costs nothing extra; the pre-May-2026 format as a fallback, a warning only) |
+| HTTPS · info well formed, clock skew · keys are valid points · no key reuse · keyset ID re-derivation (v1, v2 and legacy base64 aliases) · active keyset · **forged proof refused** · claimed NUT endpoints answer · NUT-17 WebSocket answers and sends the current state first | invoice must really be paid before ecash is issued (catches fake Lightning) · paid quote issues full amount · quote can't be minted twice · DLEQ on mint/swap/change · outputs > inputs refused · advertised fee is the real fee · double spend and duplicate input refused · checkstate shows SPENT · P2PK: no sig / wrong key / 1-of-2 / refund-before-locktime / duplicate tag all refused, valid spends accepted · SIG_ALL: per-input signatures and outputs swapped after signing refused, one signature over the whole swap accepted (the pre-November-2025 message as a fallback, a warning only) · HTLC: wrong/no preimage, missing receiver sig, refund before locktime refused; refund key alone works after locktime · melt pays · overpaid fees returned · NUT-20: a key-locked quote won't mint without its signature (tested on the melt's own internal quote, so it costs nothing extra, or on the funding quote when the mint has no Lightning melt; the pre-May-2026 format as a fallback, a warning only) |
 
 The fee-return test melts against an invoice from the same mint (an internal payment, so the Lightning fee is 0) and expects every overpaid sat back.
+
+**Mints that don't sell sats.** NutCheck tests in `sat` when the mint has an active sat keyset, and otherwise in the unit the mint issues for Lightning (for example `tih` hash vouchers on mint.hashu.io); `--unit` or `"unit"` in `scorecard.json` overrides this. A mint whose NUT-05 info lists no Lightning (bolt11) melt for that unit never pays out over Lightning by design: its melt and fee-return checks are *not applicable* and don't count towards the grade, and NUT-20 is tested on the funding quote instead.
 
 **Grading:** the worst failure caps the grade. Critical (funds can be forged or stolen) → F, high (funds withheld, privacy broken) → C, medium (spec violation, limited impact) → B, low or a warning → A−. Each mint has one grade, from the latest free and paid results together; two lines under it say when each half last ran and how it went, or why the paid checks didn't run. A mint gets a letter only once its paid checks have run (within the last 8 days): before that it shows **?**, since the free checks alone rarely fail. A failure found by the free checks shows straight away.
 
@@ -142,8 +144,8 @@ Funded checks are paid from a small Lightning wallet. Zaps to ⚡ `nutcheck@rizf
   nutcheck http://127.0.0.1:3339          # → F, every P2PK/HTLC check fails
   ```
 
-  Fault modes: `bad_dleq no_dleq keyset_tamper fee_lie short_mint quote_replay overspend double_spend forgery lock_bypass keep_change info_lie sigall_ignore sigall_legacy htlc_no_refund quote_lock_ignore ws_dead ws_silent`. Helper modes for the funding tests: `await_payment payout_fail slow_melt min_mint_100 rate_limit_burst rate_limit_hard`. Without `await_payment` the FakeWallet mint behind the proxy pays every invoice itself, which is exactly what the fake-Lightning check looks for. For the "accepts what it shouldn't" modes, the proxy mints the client's outputs from a fake-paid quote, so the client gets real signatures.
-- **Funding over Nostr Wallet Connect.** For each funded mint the sweep pays a 64-sat invoice from an NWC wallet, runs the funded checks, then melts every leftover sat back to the same wallet. It pays out at most `nwc_max_sat_per_run` per run (default 1000; 4000 on nutcheck.org). A pay-back melt gets 90 s, and if it times out NutCheck asks the mint how the payment ended rather than retrying. If a pay-back fails, the ecash is kept encrypted (NIP-44, keyed from the wallet secret) on the `data` branch and retried on the next run; that mint isn't funded again until it comes back.
+  Fault modes: `bad_dleq no_dleq keyset_tamper fee_lie short_mint quote_replay overspend double_spend forgery lock_bypass keep_change info_lie sigall_ignore sigall_legacy htlc_no_refund quote_lock_ignore ws_dead ws_silent`. Helper modes for the funding tests: `await_payment payout_fail slow_melt min_mint_100 no_ln_melt rate_limit_burst rate_limit_hard`. Without `await_payment` the FakeWallet mint behind the proxy pays every invoice itself, which is exactly what the fake-Lightning check looks for. For the "accepts what it shouldn't" modes, the proxy mints the client's outputs from a fake-paid quote, so the client gets real signatures.
+- **Funding over Nostr Wallet Connect.** For each funded mint the sweep pays a 64-sat invoice from an NWC wallet, runs the funded checks, then melts every leftover sat back to the same wallet. It pays out at most `nwc_max_sat_per_run` per run (default 1000; 4000 on nutcheck.org), counting what each invoice actually costs in sats, whatever the mint's unit. A pay-back melt gets 90 s, and if it times out NutCheck asks the mint how the payment ended rather than retrying. If a pay-back fails, the ecash is kept encrypted (NIP-44, keyed from the wallet secret) on the `data` branch and retried on the next run; that mint isn't funded again until it comes back.
 - **Responsible disclosure is built in.** A critical or high failure shows as a grade only, with details withheld from the pages, the JSON report, the feed and the badge ("under review"), until `embargo_days` (14) after it was first seen. Set `"disclosed": true` to publish early, for example once the operator has fixed it.
 - **Published evidence can't be spent.** Failed checks include the request and response that exposed them, with proofs, outputs, witnesses and preimages reduced to counts or redacted.
 
@@ -174,6 +176,7 @@ Notes:
 - A mint that can't pay NutCheck's wallet back ("Payment failed") keeps that ecash stashed and isn't funded again until it comes back; the other mints carry on. Likewise, if the wallet can't pay one mint's funding invoice, only that mint is skipped. Funding stops for the rest of a run only when the wallet itself fails (no balance, refused, unreachable), three funding payments fail in a row, a leftover can't be stashed, or pay-backs keep failing in unexpected ways.
 - Paid runs start with the mints that have waited longest for paid checks, so a run that stops early never leaves out the same mints twice.
 - A mint with a minimum mint amount (NUT-04 `min_amount`, e.g. 100 sat) is funded with that minimum plus 64 sat, so the internal melt can still run; the leftover is paid back as usual.
+- A mint with no Lightning melt can't pay anything back, so its leftover is kept (encrypted, like a stash) and used in its next run instead. It doesn't hold up funding or count as stuck. On mint.hashu.io a run costs under 1 sat.
 - A request that times out or can't connect marks the run incomplete ("the mint was busy"), never as a failure of the mint.
 - Under each grade, a red ✗ means a failure that lowers the grade to B or below; an amber ! means warnings or low-severity failures only (at most A−).
 - An unresolved serious failure fails every run, so GitHub emails you up to 4 times a day until you set `"notified"`.
@@ -187,8 +190,9 @@ Notes:
 uv venv -p 3.12 .mintenv
 VIRTUAL_ENV=.mintenv uv pip install cashu==0.21.0 --override overrides.txt   # Nutshell 0.21.0 with pin fixes
 run/start_mint.sh mint1     # FakeWallet on :3338, 100 ppk input fee
+run/start_mint.sh mint2     # FakeWallet on :3348 whose only keyset is usd (a mint with no sat keyset)
 pip install -e ".[dev,nwc,proxy]" && python proxy/naughty.py --upstream http://127.0.0.1:3338 --port 3339 &
-pytest                      # 98 tests; the end-to-end ones skip if the mint or proxy isn't running
+pytest                      # 109 tests; the end-to-end ones skip if the mints or proxy aren't running
 ```
 
 ## Built for Nut November 2026
@@ -210,7 +214,7 @@ NutCheck was started for [Nut November](https://nutnovember.org/). I'm new to Ca
 - **24 Nov (later):** NutCheck asked CDK to backport the duplicate-tag fix to 0.18, citing the scorecard (15 of 35 mints run CDK 0.15–0.18.3, all affected). The maintainer added it to the 0.18.4 milestone and the backport was merged the same day ([cdk#2995](https://github.com/cashubtc/cdk/pull/2995)), together with a second HTLC refund fix ([cdk#2996](https://github.com/cashubtc/cdk/pull/2996)). With the first refund backport ([cdk#2985](https://github.com/cashubtc/cdk/pull/2985)) merged the day before, CDK 0.18.4 should clear both medium findings on every CDK mint; the scorecard notes now point operators to it.
 - **26 Nov:** a new [1-minute demo](https://nutcheck.org/demo/): the two-line grades on the live scorecard, a CDK mint's evidence, the path from finding to fix upstream, the five new checks, and the naughty proxy breaking `SIG_ALL` and HTLC refunds on cue.
 - **2 Dec:** CDK 0.18.4 released with both fixes (duplicate tags, HTLC refunds). **6 Dec:** the first two CDK mints to upgrade, mint.fredix.xyz (0.18.4) and mint.nostrzap.me (0.18.5), pass both checks and go from B to A−.
-- **4 Dec:** the operator of mint.hashu.io, a mint that sells hash vouchers in its own unit (`tih`) and pays out in hashrate rather than over Lightning, asked for NutCheck to test it ([#3](https://github.com/rademenezbtc/nutcheck/issues/3)). Support for mints without a sat keyset or a Lightning payout is in review in [#4](https://github.com/rademenezbtc/nutcheck/pull/4).
+- **4 Dec:** the operator of mint.hashu.io, a mint that sells hash vouchers in its own unit (`tih`) and pays out in hashrate rather than over Lightning, asked for NutCheck to test it ([#3](https://github.com/rademenezbtc/nutcheck/issues/3)). **11 Dec:** NutCheck now tests mints without a sat keyset or a Lightning payout ([#4](https://github.com/rademenezbtc/nutcheck/pull/4)), and mint.hashu.io is on the scorecard.
 - **8 Dec:** results announced at the Nut November ceremony: NutCheck was a finalist and received an honorable mention.
 - **Next:** a GitHub Action for operators.
 

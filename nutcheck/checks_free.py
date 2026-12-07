@@ -153,6 +153,8 @@ def run(client: MintClient, wallet: Wallet) -> tuple[list[Result], dict]:
     ))
 
     actives = [k for k in wallet.keysets.values() if k.active]
+    if wallet.auto_unit:
+        wallet.unit = wallet.choose_unit(info)
     out.append(Result(
         "keys.active", "At least one active keyset", "02", S.HIGH,
         St.PASS if actives else St.FAIL,

@@ -28,12 +28,14 @@ jobs:
       - name: Start mint and naughty proxy
         run: |
           nohup run/start_mint.sh mint1 &
+          nohup run/start_mint.sh mint2 &   # usd-only: a mint with no sat keyset
           nohup .venv/bin/python proxy/naughty.py --upstream http://127.0.0.1:3338 --port 3339 > run/proxy.log 2>&1 &
           for i in $(seq 60); do
-            curl -sf localhost:3338/v1/info >/dev/null && curl -sf localhost:3339/__naughty >/dev/null && exit 0
+            curl -sf localhost:3338/v1/info >/dev/null && curl -sf localhost:3348/v1/info >/dev/null \
+              && curl -sf localhost:3339/__naughty >/dev/null && exit 0
             sleep 1
           done
-          tail -50 run/mint1.log run/proxy.log; exit 1
+          tail -50 run/mint1.log run/mint2.log run/proxy.log; exit 1
       - name: Run tests (none may be skipped)
         shell: bash
         run: |
@@ -41,4 +43,4 @@ jobs:
           if grep -q skipped pytest.txt; then echo "::error::end-to-end tests were skipped"; exit 1; fi
       - name: Mint logs on failure
         if: failure()
-        run: tail -100 run/mint1.log run/proxy.log
+        run: tail -100 run/mint1.log run/mint2.log run/proxy.log

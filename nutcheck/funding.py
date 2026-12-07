@@ -27,6 +27,7 @@ from pathlib import Path
 import httpx
 
 from . import nostr
+from .bolt11 import invoice_sat
 from .client import Inconclusive, MintClient, MintError, MintTimeout
 from .nwc import NWC, NWCError
 from .wallet import Proof, Wallet
@@ -75,11 +76,15 @@ class Funder:
     # ---- paying in --------------------------------------------------------------------------------
 
     def pay(self, invoice: str, amount: int) -> int:
-        """Used as the funded checks' on_invoice callback. Returns the sats it cost, fees included."""
+        """Used as the funded checks' on_invoice callback. Returns the sats it cost, fees included.
+        `amount` is the quote's amount in the mint's unit; the cap counts the sats the invoice asks for, so a
+        1,088 tih quote costing under 1 sat isn't counted as 1,088 sat."""
+        sats = invoice_sat(invoice)
+        sats = amount if sats is None else sats
         with self._lock:  # one payment at a time, so the cap holds when mints run in parallel
             if self.stopped:
                 raise FundingStopped(f"funding stopped earlier in this run: {self.stopped}")
-            if self.paid_out + amount > self.max:
+            if self.paid_out + sats > self.max:
                 raise FundingStopped(f"per-run cap of {self.max} sat reached")
             try:
                 res = self.nwc.pay_invoice(invoice)
@@ -95,15 +100,22 @@ class Funder:
                 self.stop(f"wallet could not pay a funding invoice: {e}")
                 raise FundingStopped(str(e)) from None
             self.pay_failures = 0
-            cost = amount + (res.get("fees_paid") or 0) // 1000
+            cost = sats + (res.get("fees_paid") or 0) // 1000
             self.paid_out += cost
             return cost
 
     # ---- paying back ------------------------------------------------------------------------------
 
-    def pay_back(self, wallet: Wallet, label: str, stash_on_failure: bool = True) -> dict:
-        """Melt all leftover ecash to an invoice from the funding wallet, retrying before giving up."""
+    def pay_back(self, wallet: Wallet, label: str, stash_on_failure: bool = True, can_melt: bool = True) -> dict:
+        """Melt all leftover ecash to an invoice from the funding wallet, retrying before giving up.
+        can_melt=False: the mint never pays out over Lightning (no bolt11 melt for this unit). The leftover is
+        kept for its next run instead, marked so it neither blocks funding nor counts as stuck."""
         out = {"leftover": wallet.balance, "returned": 0, "melt_fee": 0, "dust": wallet.balance, "ok": True}
+        if not can_melt:
+            if wallet.balance and self.stash_dir:
+                self.stash(wallet, label, keep=True)
+                out["kept"] = wallet.balance
+            return out
         if wallet.balance < MIN_PAYBACK_SAT:
             return out
         last = None
@@ -190,11 +202,14 @@ class Funder:
     def _key(self) -> bytes:
         return hmac.new(b"nutcheck-stash-v1", self.nwc._secret.to_bytes(32, "big"), hashlib.sha256).digest()
 
-    def stash(self, wallet: Wallet, label: str) -> Path:
+    def stash(self, wallet: Wallet, label: str, keep: bool = False) -> Path:
+        """keep=True: ecash from a mint that can't melt to Lightning, held for its next run, not owed back."""
         self.stash_dir.mkdir(parents=True, exist_ok=True)
         now = datetime.now(timezone.utc)
         body = {"mint": wallet.client.url, "unit": wallet.unit, "created": now.isoformat(timespec="seconds"),
                 "amount": wallet.balance, "proofs": [p.wire() for p in wallet.proofs]}
+        if keep:
+            body["keep"] = True
         path = self.stash_dir / f"{label}-{now.strftime('%Y%m%dT%H%M%SZ')}.nutstash"
         path.write_text(nostr.nip44_encrypt(self._key(), json.dumps(body)) + "\n")
         return path
@@ -218,6 +233,8 @@ class Funder:
                 body = json.loads(nostr.nip44_decrypt(self._key(), path.read_text().strip()))
             except Exception:  # noqa: BLE001
                 continue
+            if body.get("keep"):
+                continue  # carried to the mint's next run, not waiting for a pay-back
             if body["mint"].rstrip("/") == mint_url.rstrip("/") and body.get("amount", 0) >= RECOVER_NOW_SAT:
                 total += body["amount"]
         return total
@@ -250,8 +267,8 @@ class Funder:
             except Exception as e:  # noqa: BLE001  e.g. the wallet secret was rotated
                 lines.append(f"{path.name}: cannot decrypt ({e}); left in place")
                 continue
-            if body.get("amount", 0) < RECOVER_NOW_SAT:
-                continue  # small change: folded into that mint's next funded run
+            if body.get("amount", 0) < RECOVER_NOW_SAT or body.get("keep"):
+                continue  # small change, or a mint that can't melt: folded into that mint's next funded run
             try:
                 body, wallet = self._open(path)
             except _RETRYABLE as e:
