@@ -153,10 +153,10 @@
     {
       "check": "p2pk.malformed",
       "software": "cdk-mintd",
-      "text": "CDK keeps the first copy of a duplicated spending-condition tag instead of rejecting the proof as NUT-11 requires. Fixed on CDK main on 16 Nov 2026 (#2888) and backported to CDK's 0.18 branch on 24 Nov (#2995); mints pass once they upgrade to CDK 0.18.4 or later.",
+      "text": "CDK keeps the first copy of a duplicated spending-condition tag instead of rejecting the proof as NUT-11 requires. Fixed on CDK main on 16 Nov 2026 (#2888) and backported to CDK's 0.18 branch on 24 Nov (#2995). Released in CDK 0.18.4 on 2 Dec; mints pass once they upgrade.",
       "url": "https://github.com/cashubtc/cdk/pull/2995",
       "link_text": "CDK backport #2995",
-      "label": "fixed for CDK 0.18.4: upgrade when released"
+      "label": "fixed in CDK 0.18.4: upgrade"
     },
     {
       "check": "p2pk.malformed",
@@ -170,17 +170,17 @@
     {
       "check": "htlc.refund",
       "software": "cdk-mintd",
-      "text": "CDK 0.18.x reads a witness without a preimage as a P2PK witness, so it refuses the HTLC refund path (the refund key's signature alone, after the locktime). Fixed on CDK main in #2641 and backported to CDK's 0.18 branch on 23–24 Nov (#2985, #2996); mints pass once they upgrade to CDK 0.18.4 or later. Found by Mintprobe (cdk#2980).",
+      "text": "CDK 0.18.x reads a witness without a preimage as a P2PK witness, so it refuses the HTLC refund path (the refund key's signature alone, after the locktime). Fixed on CDK main in #2641 and backported to CDK's 0.18 branch on 23–24 Nov (#2985, #2996). Released in CDK 0.18.4 on 2 Dec; mints pass once they upgrade. Found by Mintprobe (cdk#2980).",
       "url": "https://github.com/cashubtc/cdk/pull/2985",
       "link_text": "CDK backport #2985",
-      "label": "fixed for CDK 0.18.4: upgrade when released"
+      "label": "fixed in CDK 0.18.4: upgrade"
     },
     {
       "check": "ws.subscribe",
       "software": "cdk-mintd",
-      "text": "CDK doesn't send the first notification for a proof it has never seen, although NUT-17 requires the current state (UNSPENT) first. A fix is in review in cdk#2983. Found by Mintprobe.",
-      "url": "https://github.com/cashubtc/cdk/pull/2983",
-      "link_text": "CDK PR #2983",
+      "text": "CDK doesn't send the first notification for a proof it has never seen, although NUT-17 requires the current state (UNSPENT) first. Not fixed in CDK 0.18.5; a fix is in review in cdk#3095 (which replaced #2983). Found by Mintprobe.",
+      "url": "https://github.com/cashubtc/cdk/pull/3095",
+      "link_text": "CDK PR #3095",
       "label": "CDK fix in review"
     }
   ],
