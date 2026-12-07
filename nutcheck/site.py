@@ -1059,6 +1059,11 @@ def cmd_site(argv) -> int:
                 shutil.copyfile(demo / f, out / "demo" / f)
                 # a new file gets a new URL, so link previews and browsers don't keep the old one
                 cfg[key] = hashlib.sha256((demo / f).read_bytes()).hexdigest()[:10]
+        # other videos (e.g. a talk's cut) are published next to the demo but linked from nowhere:
+        # reachable only by their direct URL, /demo/<name>.mp4
+        for extra in sorted(demo.glob("*.mp4")):
+            if extra.name != "nutcheck-demo.mp4":
+                shutil.copyfile(extra, out / "demo" / extra.name)
         (out / "demo" / "index.html").write_text(render_demo(cfg))
     (out / "index.html").write_text(render_index(views, cfg))
     for v in views:
