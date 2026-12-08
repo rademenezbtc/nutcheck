@@ -186,12 +186,12 @@ uv venv -p 3.12 .mintenv
 VIRTUAL_ENV=.mintenv uv pip install cashu==0.21.0 --override overrides.txt   # Nutshell 0.21.0 with pin fixes
 run/start_mint.sh mint1     # FakeWallet on :3338, 100 ppk input fee
 pip install -e ".[dev,nwc,proxy]" && python proxy/naughty.py --upstream http://127.0.0.1:3338 --port 3339 &
-pytest                      # 93 tests; the end-to-end ones skip if the mint or proxy isn't running
+pytest                      # 98 tests; the end-to-end ones skip if the mint or proxy isn't running
 ```
 
 ## Built for Nut November 2026
 
-NutCheck was started for [Nut November](https://nutnovember.org/). Everything in this repository was written in November 2026; the first commit is from 13 November.
+NutCheck was started for [Nut November](https://nutnovember.org/), and it's my first Cashu project: I started contributing to Cashu in November 2026. Everything in this repository was written since then; the first commit is from 13 November.
 
 - **13 Nov:** grading CLI with its own crypto, the naughty proxy and the fault matrix; scorecard site and daily GitHub sweep; first live findings (the duplicate-tag issue, traced to CDK PR #2888 and Nutshell PR #1008); funded checks on live mints over Nostr Wallet Connect.
 - **14 Nov:** rate-limit-safe client after Nutshell's limiter caused false results; encrypted recovery of leftover ecash; scorecard tooltips and known-issue notes; live at [nutcheck.org](https://nutcheck.org); CI running the full suite against a real mint.
@@ -204,6 +204,7 @@ NutCheck was started for [Nut November](https://nutnovember.org/). Everything in
 - **24 Nov (later):** NutCheck asked CDK to backport the duplicate-tag fix to 0.18, citing the scorecard (15 of 35 mints run CDK 0.15–0.18.3, all affected). The maintainer added it to the 0.18.4 milestone and the backport was merged the same day ([cdk#2995](https://github.com/cashubtc/cdk/pull/2995)), together with a second HTLC refund fix ([cdk#2996](https://github.com/cashubtc/cdk/pull/2996)). With the first refund backport ([cdk#2985](https://github.com/cashubtc/cdk/pull/2985)) merged the day before, CDK 0.18.4 should clear both medium findings on every CDK mint; the scorecard notes now point operators to it.
 - **26 Nov:** a new [1-minute demo](https://nutcheck.org/demo/): the two-line grades on the live scorecard, a CDK mint's evidence, the path from finding to fix upstream, the five new checks, and the naughty proxy breaking `SIG_ALL` and HTLC refunds on cue.
 - **2 Dec:** CDK 0.18.4 released with both fixes (duplicate tags, HTLC refunds). **6 Dec:** the first two CDK mints to upgrade, mint.fredix.xyz (0.18.4) and mint.nostrzap.me (0.18.5), pass both checks and go from B to A−.
+- **4 Dec:** the operator of mint.hashu.io, a mint that sells hash vouchers in its own unit (`tih`) and pays out in hashrate rather than over Lightning, asked for NutCheck to test it ([#3](https://github.com/rademenezbtc/nutcheck/issues/3)). Support for mints without a sat keyset or a Lightning payout is in review in [#4](https://github.com/rademenezbtc/nutcheck/pull/4).
 - **Next:** a GitHub Action for operators.
 
 The [design brief](docs/nutcheck-brief.md) has the reasoning, the test catalogue and the ethics.
