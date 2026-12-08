@@ -191,7 +191,7 @@ pytest                      # 98 tests; the end-to-end ones skip if the mint or 
 
 ## Built for Nut November 2026
 
-NutCheck was started for [Nut November](https://nutnovember.org/), and it's my first Cashu project: I started contributing to Cashu in November 2026. Everything in this repository was written since then; the first commit is from 13 November.
+NutCheck was started for [Nut November](https://nutnovember.org/). I'm new to Cashu: I started contributing in November 2026, and NutCheck is my main project. Everything in this repository was written since then; the first commit is from 13 November.
 
 - **13 Nov:** grading CLI with its own crypto, the naughty proxy and the fault matrix; scorecard site and daily GitHub sweep; first live findings (the duplicate-tag issue, traced to CDK PR #2888 and Nutshell PR #1008); funded checks on live mints over Nostr Wallet Connect.
 - **14 Nov:** rate-limit-safe client after Nutshell's limiter caused false results; encrypted recovery of leftover ecash; scorecard tooltips and known-issue notes; live at [nutcheck.org](https://nutcheck.org); CI running the full suite against a real mint.
