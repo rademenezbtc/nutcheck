@@ -7,7 +7,7 @@
 [![Tests](https://github.com/rademenezbtc/nutcheck/actions/workflows/tests.yml/badge.svg)](https://github.com/rademenezbtc/nutcheck/actions/workflows/tests.yml)
 [![Scorecard](https://github.com/rademenezbtc/nutcheck/actions/workflows/scorecard.yml/badge.svg)](https://github.com/rademenezbtc/nutcheck/actions/workflows/scorecard.yml)
 
-**Live scorecard: [nutcheck.org](https://nutcheck.org)**: 35 public mints on real Lightning, all with paid checks; free checks twice a day, paid checks with real sats once a day.
+**Live scorecard: [nutcheck.org](https://nutcheck.org)**: 35 public mints on real Lightning, all with paid checks; free and paid checks (with real sats) run daily.
 
 **▶ [Watch the 1-minute demo](https://nutcheck.org/demo/)**: the live scorecard, a CDK mint's evidence, the fixes CDK shipped after NutCheck's reports, the new checks, and proof that NutCheck catches a mint that breaks the protocol.
 
@@ -33,7 +33,7 @@ Sweeps across up to 49 public mints (CDK 0.15 to 0.18, Nutshell 0.20 to 0.22) fo
 - **Old signing formats.** Some older mints refuse signatures made the current way. CDK 0.15–0.17 and Nutshell 0.20.2 accept only the NUT-20 quote signature from before May 2026, and two Nutshell 0.20.1–0.20.2 mints refused a `SIG_ALL` spend signed with the current (November 2025) message. NutCheck now retries with the old format, so it can tell a version lag (a low warning) from a lock that doesn't work.
 - **A listed mint on fake Lightning.** One mint from the public directories marked NutCheck's invoice as paid before anyone paid it, so it hands out ecash for nothing. NutCheck now grades that F and the scorecard leaves such mints out.
 
-Current grades for each mint are on the [scorecard](https://nutcheck.org), which re-runs the free checks twice a day and the paid ones daily. The scorecard explains known issues in place, with a link to the upstream fix, so an operator sees what to upgrade rather than just a letter.
+Current grades for each mint are on the [scorecard](https://nutcheck.org), which re-runs the free and paid checks daily. The scorecard explains known issues in place, with a link to the upstream fix, so an operator sees what to upgrade rather than just a letter.
 
 Lessons for anyone writing a wallet or tool against live mints:
 
@@ -156,7 +156,7 @@ nutcheck sweep scorecard.json --free-only --jobs 6   # free checks only, six min
 nutcheck site scorecard.json -o site/    # build the site from all saved reports
 ```
 
-`.github/workflows/scorecard.yml` runs the free checks on every mint at 05:17 and 17:17 UTC, and the paid checks too in the 05:17 run, six mints at a time on GitHub's free runners. It keeps the report history on a separate `data` branch and publishes to GitHub Pages. No server needed. After pushing a change to the site, run the workflow by hand to rebuild it.
+`.github/workflows/scorecard.yml` is scheduled to run the free checks on every mint at 05:17 and 17:17 UTC, and the paid checks too in the 05:17 run (GitHub can start scheduled runs late or skip them), six mints at a time on GitHub's free runners. It keeps the report history on a separate `data` branch and publishes to GitHub Pages. No server needed. After pushing a change to the site, run the workflow by hand to rebuild it.
 
 1. **Settings → Pages → Build and deployment → Source: GitHub Actions.**
 2. For funded checks, store an NWC connection string (send and receive) as the repository secret `NWC_URL`. Only the sweep step can read it, and it never appears in logs or reports. Give NutCheck a wallet that only holds what you're willing to spend.
@@ -186,12 +186,12 @@ uv venv -p 3.12 .mintenv
 VIRTUAL_ENV=.mintenv uv pip install cashu==0.21.0 --override overrides.txt   # Nutshell 0.21.0 with pin fixes
 run/start_mint.sh mint1     # FakeWallet on :3338, 100 ppk input fee
 pip install -e ".[dev,nwc,proxy]" && python proxy/naughty.py --upstream http://127.0.0.1:3338 --port 3339 &
-pytest                      # 93 tests; the end-to-end ones skip if the mint or proxy isn't running
+pytest                      # 98 tests; the end-to-end ones skip if the mint or proxy isn't running
 ```
 
 ## Built for Nut November 2026
 
-NutCheck was started for [Nut November](https://nutnovember.org/). Everything in this repository was written in November 2026; the first commit is from 13 November.
+NutCheck was started for [Nut November](https://nutnovember.org/), and it's my first Cashu project: I started contributing to Cashu in November 2026. Everything in this repository was written since then; the first commit is from 13 November.
 
 - **13 Nov:** grading CLI with its own crypto, the naughty proxy and the fault matrix; scorecard site and daily GitHub sweep; first live findings (the duplicate-tag issue, traced to CDK PR #2888 and Nutshell PR #1008); funded checks on live mints over Nostr Wallet Connect.
 - **14 Nov:** rate-limit-safe client after Nutshell's limiter caused false results; encrypted recovery of leftover ecash; scorecard tooltips and known-issue notes; live at [nutcheck.org](https://nutcheck.org); CI running the full suite against a real mint.
@@ -204,9 +204,8 @@ NutCheck was started for [Nut November](https://nutnovember.org/). Everything in
 - **24 Nov (later):** NutCheck asked CDK to backport the duplicate-tag fix to 0.18, citing the scorecard (15 of 35 mints run CDK 0.15–0.18.3, all affected). The maintainer added it to the 0.18.4 milestone and the backport was merged the same day ([cdk#2995](https://github.com/cashubtc/cdk/pull/2995)), together with a second HTLC refund fix ([cdk#2996](https://github.com/cashubtc/cdk/pull/2996)). With the first refund backport ([cdk#2985](https://github.com/cashubtc/cdk/pull/2985)) merged the day before, CDK 0.18.4 should clear both medium findings on every CDK mint; the scorecard notes now point operators to it.
 - **26 Nov:** a new [1-minute demo](https://nutcheck.org/demo/): the two-line grades on the live scorecard, a CDK mint's evidence, the path from finding to fix upstream, the five new checks, and the naughty proxy breaking `SIG_ALL` and HTLC refunds on cue.
 - **2 Dec:** CDK 0.18.4 released with both fixes (duplicate tags, HTLC refunds). **6 Dec:** the first two CDK mints to upgrade, mint.fredix.xyz (0.18.4) and mint.nostrzap.me (0.18.5), pass both checks and go from B to A−.
+- **4 Dec:** the operator of mint.hashu.io, a mint that sells hash vouchers in its own unit (`tih`) and pays out in hashrate rather than over Lightning, asked for NutCheck to test it ([#3](https://github.com/rademenezbtc/nutcheck/issues/3)). Support for mints without a sat keyset or a Lightning payout is in review in [#4](https://github.com/rademenezbtc/nutcheck/pull/4).
 - **Next:** a GitHub Action for operators.
-
-The [design brief](docs/nutcheck-brief.md) has the reasoning, the test catalogue and the ethics.
 
 ## License
 
