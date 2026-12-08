@@ -207,8 +207,6 @@ NutCheck was started for [Nut November](https://nutnovember.org/), and it's my f
 - **4 Dec:** the operator of mint.hashu.io, a mint that sells hash vouchers in its own unit (`tih`) and pays out in hashrate rather than over Lightning, asked for NutCheck to test it ([#3](https://github.com/rademenezbtc/nutcheck/issues/3)). Support for mints without a sat keyset or a Lightning payout is in review in [#4](https://github.com/rademenezbtc/nutcheck/pull/4).
 - **Next:** a GitHub Action for operators.
 
-The [design brief](docs/nutcheck-brief.md) has the reasoning, the test catalogue and the ethics.
-
 ## License
 
 MIT
