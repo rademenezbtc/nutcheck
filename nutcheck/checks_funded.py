@@ -67,10 +67,14 @@ def run(client: MintClient, wallet: Wallet, info: dict, budget: int, wait_s: flo
     floor = mint_min(info, wallet.unit)
     if floor > 8:  # e.g. "Amount must be between 100 and 100000": fund enough for the internal melt too
         budget = max(budget, floor + 64)
+    u = wallet.unit
+    # NUT-20 is normally tested on the internal melt's quote (_melt). A mint that never melts to Lightning has
+    # no such quote, so lock the funding quote itself instead.
+    fund_key = PrivateKey() if claimed(info, "20") and not lightning_melt(info, u) else None
 
     # ---------------------------------------------------------------- mint (NUT-04)
     try:
-        q = client.mint_quote(budget, wallet.unit)
+        q = client.mint_quote(budget, wallet.unit, fund_key.pubkey_hex if fund_key else None)
     except MintError as e:
         ctx.add("mint.quote", "Mint quote issued", "04", S.INFO, St.ERROR,
                 f"Run incomplete: the mint could not create a Lightning invoice ({e}). Its Lightning backend may be "
@@ -108,12 +112,25 @@ def run(client: MintClient, wallet: Wallet, info: dict, budget: int, wait_s: flo
         ctx.add("mint.requires_payment", "Issues ecash only for paid invoices", "04", S.CRITICAL, St.PASS,
                 "The funding quote stayed unpaid until NutCheck paid the invoice")
     outs = wallet.outputs(crypto.spread_amounts(budget))
-    try:
-        sigs = client.mint(q["quote"], [o.wire() for o in outs])
-    except MintError as e:
-        ctx.add("mint.issue", "Paid quote issues ecash", "04", S.CRITICAL, St.FAIL,
-                f"Invoice was paid but the mint refused to issue ecash: {e}", quote=q["quote"])
-        return ctx.results
+    if fund_key:
+        def mint_with(sig):  # every attempt asks for the same outputs: whichever is accepted funds the run
+            try:
+                return client.mint(q["quote"], [o.wire() for o in outs], sig(outs) if sig else None), None
+            except MintError as e:
+                return None, e
+        sigs = _quote_lock(ctx, q["quote"], fund_key, budget, q.get("pubkey"), mint_with)
+        if sigs is None:
+            ctx.add("mint.issue", "Paid quote issues ecash", "04", S.INFO, St.ERROR,
+                    "Run incomplete: the funding quote is locked to a key (NUT-20) and the mint refused every "
+                    "signature for it, so the remaining funded checks were not run.", quote=q["quote"])
+            return ctx.results
+    else:
+        try:
+            sigs = client.mint(q["quote"], [o.wire() for o in outs])
+        except MintError as e:
+            ctx.add("mint.issue", "Paid quote issues ecash", "04", S.CRITICAL, St.FAIL,
+                    f"Invoice was paid but the mint refused to issue ecash: {e}", quote=q["quote"])
+            return ctx.results
     minted = wallet.unblind(sigs, outs)
     wrong = [(o.amount, s.get("amount")) for o, s in zip(outs, sigs) if o.amount != s.get("amount")]
     got = sum(p.amount for p in minted)
@@ -141,21 +158,21 @@ def run(client: MintClient, wallet: Wallet, info: dict, budget: int, wait_s: flo
     _, over_err = ctx.try_swap(inputs, wallet.outputs_for(total - fee + 1))
     ctx.add("swap.no_overspend", "Rejects outputs worth more than inputs", "03", S.CRITICAL,
             St.PASS if over_err else St.FAIL,
-            f"Swap creating 1 sat out of nothing refused ({over_err.code or over_err.status})" if over_err
+            f"Swap creating 1 {u} out of nothing refused ({over_err.code or over_err.status})" if over_err
             else "Mint signed outputs worth more than the inputs minus fees: it can be drained by inflation")
 
     exact_outs = wallet.outputs_for(total - fee)
     sigs, err = ctx.try_swap(inputs, exact_outs)
     if err:
         ctx.add("swap.fee_exact", "Swap at the advertised fee succeeds", "02", S.HIGH, St.FAIL,
-                f"Swap paying exactly the advertised fee ({advertised} ppk → {fee} sat for {len(inputs)} inputs) "
+                f"Swap paying exactly the advertised fee ({advertised} ppk → {fee} {u} for {len(inputs)} inputs) "
                 f"was refused: {err}. Either the mint charges a different fee than it advertises, or it refuses "
                 "to redeem valid ecash.")
         wallet.proofs += inputs  # might still be unspent
         return ctx.results
     swapped = wallet.unblind(sigs, exact_outs)
     ctx.add("swap.fee_exact", "Swap at the advertised fee succeeds", "02", S.HIGH, St.PASS,
-            f"{len(inputs)} inputs, {advertised} ppk → {fee} sat fee, accepted")
+            f"{len(inputs)} inputs, {advertised} ppk → {fee} {u} fee, accepted")
     wallet.proofs += swapped
     _dleq_verdict(ctx, swapped, "swap", nut12)
 
@@ -438,6 +455,14 @@ def _melt(ctx: Ctx):
     w, c = ctx.wallet, ctx.client
     if not claimed(ctx.info, "5"):
         return
+    if not lightning_melt(ctx.info, w.unit):
+        methods = sorted({f"{m.get('method')} ({m.get('unit')})" for m in melt_methods(ctx.info) or []})
+        why = (f"Not applicable: the mint lists no Lightning (bolt11) melt for {w.unit}, so it never pays out "
+               f"over Lightning. Its NUT-05 melt methods: {', '.join(methods) or 'none'}.")
+        for cid, title, nut in [("melt.pays", "Melt pays the invoice", "05"),
+                                ("melt.fee_return", "Overpaid fees are returned", "08")]:
+            ctx.add(cid, title, nut, S.INFO, St.SKIP, why, not_applicable=True)
+        return
     amount = max(8, mint_min(ctx.info, w.unit))  # the smallest invoice this mint will issue
     # NUT-20: lock this internal quote to a key, so claiming it back below doubles as the quote-lock test
     qkey = PrivateKey() if claimed(ctx.info, "20") else None
@@ -474,8 +499,8 @@ def _melt(ctx: Ctx):
     w.proofs += change
     ctx.add("melt.fee_return", "Overpaid fees are returned", "08", S.HIGH,
             St.PASS if got == owed else (St.WARN if got > 0 else St.FAIL),
-            f"Overpaid by {owed} sat (internal payment, no Lightning fee); {got} sat returned as change"
-            + ("" if got == owed else f"; {owed - got} sat kept by the mint"),
+            f"Overpaid by {owed} {w.unit} (internal payment, no Lightning fee); {got} {w.unit} returned as change"
+            + ("" if got == owed else f"; {owed - got} {w.unit} kept by the mint"),
             fee_reserve=reserve, inputs=paid_in, input_fee=in_fee, quote_amount=q_amount, returned=got)
     if change:
         _dleq_verdict(ctx, change, "melt_change", claimed(ctx.info, "12"))
@@ -489,13 +514,37 @@ def _melt(ctx: Ctx):
     if not paid:
         return
     if qkey:
-        _quote_lock(ctx, mq, qkey, amount)
+        def mint_with(sig):  # fresh outputs for every attempt, so one accepted by mistake is still redeemed
+            outs = w.outputs_for(amount)
+            try:
+                w.proofs += w.unblind(c.mint(mq["quote"], [o.wire() for o in outs], sig(outs) if sig else None), outs)
+                return True, None
+            except MintError as e:
+                return None, e
+        _quote_lock(ctx, mq["quote"], qkey, amount, mq.get("pubkey"), mint_with)
         return
     try:
         outs = w.outputs_for(amount)
         w.proofs += w.unblind(c.mint(mq["quote"], [o.wire() for o in outs]), outs)
     except MintError:
         pass
+
+
+def melt_methods(info: dict) -> list | None:
+    """NUT-05 melt methods from the info page, or None if the mint doesn't list them."""
+    methods = info.get("nuts", {}).get("5", {})
+    methods = methods.get("methods") if isinstance(methods, dict) else None
+    return methods if isinstance(methods, list) else None
+
+
+def lightning_melt(info: dict, unit: str) -> bool:
+    """Whether the mint pays out over Lightning (a NUT-05 bolt11 melt) in `unit`. A mint that lists no methods
+    at all is assumed to, as before; one that lists methods without bolt11 for this unit (a mint selling
+    vouchers it redeems some other way) does not, so its Lightning melt checks are not applicable."""
+    methods = melt_methods(info)
+    if methods is None:
+        return True
+    return any(m.get("method") == "bolt11" and m.get("unit") == unit for m in methods)
 
 
 def mint_min(info: dict, unit: str) -> int:
@@ -521,41 +570,33 @@ def nut20_message_legacy(quote: str, outputs: list[Output]) -> bytes:
     return (quote + "".join(o.blinded.B_hex for o in outputs)).encode()
 
 
-def _quote_lock(ctx: Ctx, mq: dict, key: PrivateKey, amount: int):
-    """NUT-20: a quote created with a pubkey must only mint with a signature from that key."""
-    w, c = ctx.wallet, ctx.client
-    title, quote = "Locked mint quote needs its signature", mq["quote"]
-    echoed = mq.get("pubkey")
-
-    def mint(sig):
-        outs = w.outputs_for(amount)
-        try:
-            w.proofs += w.unblind(c.mint(quote, [o.wire() for o in outs], sig(outs) if sig else None), outs)
-            return True, None
-        except MintError as e:
-            return False, e
-
+def _quote_lock(ctx: Ctx, quote: str, key: PrivateKey, amount: int, echoed, mint_with):
+    """NUT-20: a quote created with a pubkey must only mint with a signature from that key.
+    mint_with(sig) tries to mint the paid quote, where sig(outputs) makes the signature (None sends none);
+    it returns (result, None) on success or (None, MintError). Returns the first successful result, or None."""
+    title, unit = "Locked mint quote needs its signature", ctx.wallet.unit
     for label, sig in [("no signature", None),
                        ("a signature from the wrong key", lambda o: PrivateKey().sign(nut20_message(quote, o)))]:
-        ok, _ = mint(sig)
-        if ok:
+        got, _ = mint_with(sig)
+        if got is not None:
             ctx.add("mint.quote_lock", title, "20", S.HIGH, St.FAIL,
                     f"Mint claims NUT-20 but issued a paid, key-locked quote with {label}"
                     + ("" if echoed else " (its quote response also dropped the pubkey)")
                     + ". Anyone who learns a quote ID, from logs, a shared screen or a leaky wallet, can mint the "
                     "payment for themselves.", quote_pubkey_echoed=bool(echoed))
-            return
-    ok, err = mint(lambda o: key.sign(nut20_message(quote, o)))
-    if ok:
+            return got
+    got, err = mint_with(lambda o: key.sign(nut20_message(quote, o)))
+    if got is not None:
         ctx.add("mint.quote_lock", title, "20", S.HIGH, St.PASS,
                 "Refused: no signature, a signature from the wrong key; accepted: the quote key's signature")
-        return
-    ok, _ = mint(lambda o: key.sign(nut20_message_legacy(quote, o)))
-    if ok:
+        return got
+    got, _ = mint_with(lambda o: key.sign(nut20_message_legacy(quote, o)))
+    if got is not None:
         ctx.add("mint.quote_lock", title, "20", S.LOW, St.WARN,
                 "The lock is enforced, but the mint only accepts the pre-May-2026 signature format and refused the "
                 f"current one ({err}). Up-to-date wallets cannot mint their locked quotes here.")
-    else:
-        ctx.add("mint.quote_lock", title, "20", S.MEDIUM, St.FAIL,
-                f"Refused minting without a valid signature, but also refused the quote key's own signature ({err}), "
-                f"in both the current and the old format. A paid, locked quote cannot be redeemed ({amount} sat).")
+        return got
+    ctx.add("mint.quote_lock", title, "20", S.MEDIUM, St.FAIL,
+            f"Refused minting without a valid signature, but also refused the quote key's own signature ({err}), "
+            f"in both the current and the old format. A paid, locked quote cannot be redeemed ({amount} {unit}).")
+    return None

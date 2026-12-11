@@ -292,6 +292,9 @@ class MintView:
         if state == "p":
             return f"{cat}: all {sum(r['status'] == 'pass' for r in rs)} checks passed"
         bad = [r for r in rs if r["status"] in ("fail", "warn", "error")]
+        if state == "n":
+            first = rs[0]["summary"].removeprefix("Not applicable: ").split(". ")[0].rstrip(".")
+            return f"{cat}: not applicable ({first})"
         if not bad:
             why = "paid checks not run this time" if self.latest.get("partial") else "not applicable"
             return f"{cat}: {why}"
@@ -389,8 +392,10 @@ def build_views(cfg: dict, base: Path, now: datetime, embargo_days: int) -> list
         for cat in CATEGORIES:
             rs = [r for r in v.latest["results"] if category_of(r["id"]) == cat]
             sts = {r["status"] for r in rs}
+            na = bool(rs) and all(r["status"] == "skip" and (r.get("evidence") or {}).get("not_applicable")
+                                  for r in rs)
             v.cats[cat] = ("f" if "fail" in sts else "w" if ("warn" in sts or "error" in sts)
-                           else "p" if "pass" in sts else "s")
+                           else "p" if "pass" in sts else "n" if na else "s")
         views.append(v)
     order = {"a": 0, "bc": 1, "f": 2, "off": 3}
     grade_rank = ["A+", "A", "A-", "B", "C", "D", "F", "?", "—"]
@@ -415,7 +420,8 @@ FAVICON = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><g tra
            '<path d="M58 12 C71 12 82 22 82 36 C82 46 74 49 74 56 C74 63 86 68 86 80 C86 96 73 108 58 108 C43 108 30 96 30 80 C30 68 42 63 42 56 C42 49 34 46 34 36 C34 22 45 12 58 12 Z" fill="#C98A3E"/></g>'
            '<circle cx="90" cy="88" r="29" fill="#F6F6F3"/><circle cx="90" cy="88" r="24" fill="#0E7A5A"/>'
            '<path d="M78 88 L87 97 L103 78" fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></svg>\n')
-WORD = {"p": "passed", "f": "failed", "w": "warning", "s": "not run"}
+ICONS["n"] = ICONS["s"]  # not applicable: drawn like "not run", worded differently
+WORD = {"p": "passed", "f": "failed", "w": "warning", "s": "not run", "n": "not applicable"}
 
 CSS = """
 *{box-sizing:border-box}
@@ -468,7 +474,7 @@ table.mints td:last-child,table.mints th:last-child{padding-right:20px;text-alig
 .chip:focus{outline:2px solid #2E3FB8;outline-offset:2px}
 .tip{display:none;position:fixed;z-index:50;width:max-content;max-width:300px;background:#15171C;color:#F6F6F3;font-size:12.5px;line-height:1.45;font-weight:400;text-align:left;white-space:pre-line;padding:8px 11px;border-radius:8px;box-shadow:0 6px 20px rgba(21,23,28,.18);pointer-events:none}
 .chip:hover .tip,.chip:focus .tip,.hb:hover .tip{display:block}
-.chip.p{background:#E7F4EE}.chip.f{background:#FBE3DC}.chip.w{background:#FCEFD6}.chip.s{background:#F1F1EE}
+.chip.p{background:#E7F4EE}.chip.f{background:#FBE3DC}.chip.w{background:#FCEFD6}.chip.s,.chip.n{background:#F1F1EE}
 .hist{display:flex;gap:3px}.hist>span{width:8px;height:22px;border-radius:2px}
 .withheld{display:inline-flex;gap:8px;align-items:center;background:#F4F4F1;border:1px dashed #C9C9C2;border-radius:8px;padding:8px 12px;font-size:13px;color:#3F4450}
 .legend{display:flex;flex-wrap:wrap;gap:20px;align-items:center;padding:14px 20px;border-top:1px solid #E3E3DE;background:#FAFAF8;font-size:13px;color:#4A4F5B}
@@ -831,6 +837,7 @@ def render_mint(v: MintView, cfg: dict) -> str:
     g = v.grade
     bg, fg, sbg, sfg, _ = GRADE_STYLE[base_grade(g)]
     active = [k for k in mi.get("keysets", []) if k.get("active")]
+    active.sort(key=lambda k: k.get("unit") != L.get("unit", "sat"))  # the unit NutCheck tested in first
     tags = [f'<span class="tag">{escape(v.software)}</span>']
     if active:
         tags.append(f'<span class="tag">{escape(active[0]["unit"])} · {escape(v.fee)}</span>')
@@ -939,7 +946,7 @@ def render_mint(v: MintView, cfg: dict) -> str:
 <div style="flex:1 1 280px;display:flex;flex-direction:column;gap:8px;font-size:14px;color:#4A4F5B">
 <div><b style="color:#15171C">Tested</b> {escape(fmt_time(L['started']))}</div>
 <div class="runs">{v.lines_html()}</div>
-<div>{len(L['results'])} checks · {L.get('requests', 0)} requests · {L['duration_s']} s{f" · {L['spent_sat']} sat spent" if L.get('spent_sat') else ''}</div>
+<div>{len(L['results'])} checks · {L.get('requests', 0)} requests · {L['duration_s']} s{f" · {L['spent_sat']} {escape(L.get('unit') or 'sat')} spent" if L.get('spent_sat') else ''}</div>
 <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px">{report_link}
 <a class="btn line" href="../badge/{v.slug}.svg">Badge</a></div></div></section>
 <div class="cols"><div class="colmain">{why}{fail_html}{pass_html}</div><aside class="colside">{''.join(side)}</aside></div></main>"""

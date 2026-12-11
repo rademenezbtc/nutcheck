@@ -147,6 +147,10 @@
     {
       "url": "https://mint.ucash.space",
       "funded": "nwc"
+    },
+    {
+      "url": "https://mint.hashu.io",
+      "funded": "nwc"
     }
   ],
   "known_issues": [
