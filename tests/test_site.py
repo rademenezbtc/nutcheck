@@ -297,3 +297,13 @@ def test_wallet_outage_keeps_the_last_paid_results(tmp_path):
         feed = json.loads((out / "api" / "mints.json").read_text())["mints"][0]
         assert feed["grade"] == "B" and feed["failed"] == ["p2pk.malformed"], (why, feed)
         import shutil; shutil.rmtree(out)
+
+
+def test_scorecard_shows_the_nut_november_award(tmp_path):
+    """The honorable mention links to the results and has colours in both themes."""
+    _setup(tmp_path)
+    out = _build(tmp_path, T0 + timedelta(days=7))
+    html = (out / "index.html").read_text()
+    assert 'class="award" href="https://nutnovember.org/"' in html and "Honorable mention" in html
+    css = (out / "style.css").read_text()
+    assert "html[data-theme=dark] .award{" in css

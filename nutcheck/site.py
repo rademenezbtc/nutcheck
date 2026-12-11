@@ -444,6 +444,8 @@ main{padding:40px 0 64px;display:flex;flex-direction:column;gap:28px}
 .stat{background:#fff;border:1px solid #E3E3DE;border-radius:12px;padding:14px 16px}
 .stat b{display:block;font-family:'Space Grotesk',sans-serif;font-size:30px}
 @media (max-width:640px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.hero h1{font-size:34px}}
+.award{display:inline-flex;align-items:center;gap:8px;margin:0 0 14px;padding:5px 14px;border-radius:999px;background:#FCEFD6;border:1px solid #F0DDA8;color:#8A4F00;font-size:13px;font-weight:600;text-decoration:none}
+.award:hover{border-color:#D39A3A}
 .note{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:flex-start;background:#FFF8E6;border:1px solid #F0DDA8;border-radius:12px;padding:14px 18px;font-size:14px;color:#4D3A00}
 .toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:16px 20px;border-bottom:1px solid #E3E3DE}
 .pill{font:inherit;font-size:14px;font-weight:600;min-height:44px;padding:0 14px;border-radius:10px;cursor:pointer;background:#fff;color:#3F4450;border:1px solid #D6D6D0}
@@ -720,6 +722,7 @@ def render_index(views: list[MintView], cfg: dict) -> str:
 <td class="muted" style="white-space:nowrap">{escape(fmt_time(v.latest['started']))}</td></tr>""")
     body = f"""<main>
 <section class="hero"><div style="flex:999 1 520px;min-width:0">
+{AWARD}
 <h1>Do Cashu mints follow the rules?</h1>
 <p>NutCheck runs protocol checks against each mint — DLEQ proofs, keyset IDs, P2PK and HTLC locks, double spends, payouts and fee refunds — and grades what it sees, with the evidence.</p>{hero_links(cfg)}</div>
 <div class="stats"><div class="stat"><b>{n}</b><span class="small muted">mints tested</span></div>
@@ -987,6 +990,10 @@ def feed(views: list[MintView], base_url: str) -> dict:
 
 def _nostr_url(cfg: dict) -> str:
     return f"https://njump.me/{cfg['nostr_npub']}" if cfg.get("nostr_npub") else ""
+
+
+AWARD = ('<a class="award" href="https://nutnovember.org/">'
+         '<span aria-hidden="true">🌰</span> Nut November 2026 · Honorable mention</a>')
 
 
 def hero_links(cfg: dict) -> str:
