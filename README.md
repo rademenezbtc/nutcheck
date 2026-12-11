@@ -7,6 +7,8 @@
 [![Tests](https://github.com/rademenezbtc/nutcheck/actions/workflows/tests.yml/badge.svg)](https://github.com/rademenezbtc/nutcheck/actions/workflows/tests.yml)
 [![Scorecard](https://github.com/rademenezbtc/nutcheck/actions/workflows/scorecard.yml/badge.svg)](https://github.com/rademenezbtc/nutcheck/actions/workflows/scorecard.yml)
 
+[![Nut November 2026: honorable mention](assets/nut-november-honorable-mention.svg)](#built-for-nut-november-2026)
+
 **Live scorecard: [nutcheck.org](https://nutcheck.org)**: 35 public mints on real Lightning, all with paid checks; free and paid checks (with real sats) run daily.
 
 **▶ [Watch the 1-minute demo](https://nutcheck.org/demo/)**: the live scorecard, a CDK mint's evidence, the fixes CDK shipped after NutCheck's reports, the new checks, and proof that NutCheck catches a mint that breaks the protocol.
@@ -191,6 +193,10 @@ pytest                      # 98 tests; the end-to-end ones skip if the mint or 
 
 ## Built for Nut November 2026
 
+NutCheck received an **honorable mention** at [Nut November 2026](https://nutnovember.org/): one of four, among 138 projects. The organisers' line for it: *"It graded 35 mints so you don't have to."*
+
+[![The honorable mentions on nutnovember.org: NutCheck.org, Hashu, Cashu Card and Hardware One Lab](docs/nut-november-honorable-mentions.png)](https://nutnovember.org/)
+
 NutCheck was started for [Nut November](https://nutnovember.org/). I'm new to Cashu: I started contributing in November 2026, and NutCheck is my main project. Everything in this repository was written since then; the first commit is from 13 November.
 
 - **13 Nov:** grading CLI with its own crypto, the naughty proxy and the fault matrix; scorecard site and daily GitHub sweep; first live findings (the duplicate-tag issue, traced to CDK PR #2888 and Nutshell PR #1008); funded checks on live mints over Nostr Wallet Connect.
@@ -205,6 +211,7 @@ NutCheck was started for [Nut November](https://nutnovember.org/). I'm new to Ca
 - **26 Nov:** a new [1-minute demo](https://nutcheck.org/demo/): the two-line grades on the live scorecard, a CDK mint's evidence, the path from finding to fix upstream, the five new checks, and the naughty proxy breaking `SIG_ALL` and HTLC refunds on cue.
 - **2 Dec:** CDK 0.18.4 released with both fixes (duplicate tags, HTLC refunds). **6 Dec:** the first two CDK mints to upgrade, mint.fredix.xyz (0.18.4) and mint.nostrzap.me (0.18.5), pass both checks and go from B to A−.
 - **4 Dec:** the operator of mint.hashu.io, a mint that sells hash vouchers in its own unit (`tih`) and pays out in hashrate rather than over Lightning, asked for NutCheck to test it ([#3](https://github.com/rademenezbtc/nutcheck/issues/3)). Support for mints without a sat keyset or a Lightning payout is in review in [#4](https://github.com/rademenezbtc/nutcheck/pull/4).
+- **8 Dec:** results announced at the Nut November ceremony: NutCheck was a finalist and received an honorable mention.
 - **Next:** a GitHub Action for operators.
 
 ## License

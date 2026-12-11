@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="64" viewBox="0 0 300 64" role="img" aria-label="Nut November 2026: honorable mention">
+  <title>Nut November 2026: honorable mention</title>
+  <rect x="0.5" y="0.5" width="299" height="63" rx="31.5" fill="#FFF3D6" stroke="#E9C98F"/>
+  <g transform="translate(12 6)">
+    <path d="M14 34 L8 52 L15 49 L19 55 L24 39 Z" fill="#0E7A5A"/>
+    <path d="M30 34 L36 52 L29 49 L25 55 L20 39 Z" fill="#0B5F46"/>
+    <circle cx="22" cy="22" r="20" fill="#C98A3E"/>
+    <circle cx="22" cy="22" r="16" fill="#FFF3D6"/>
+    <g transform="translate(9.5 9.5) scale(0.21)">
+      <g transform="rotate(-28 58 60)"><path d="M58 12 C71 12 82 22 82 36 C82 46 74 49 74 56 C74 63 86 68 86 80 C86 96 73 108 58 108 C43 108 30 96 30 80 C30 68 42 63 42 56 C42 49 34 46 34 36 C34 22 45 12 58 12 Z" fill="#C98A3E"/></g>
+      <circle cx="90" cy="88" r="25" fill="#FFF3D6"/><circle cx="90" cy="88" r="20" fill="#0E7A5A"/>
+      <path d="M80 88 L87 95 L101 80" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <text x="66" y="27" font-family="Inter, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-weight="600" font-size="12" letter-spacing="1" fill="#A8702C" textLength="148" lengthAdjust="spacingAndGlyphs">NUT NOVEMBER 2026</text>
+  <text x="66" y="48" font-family="Space Grotesk, Inter, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-weight="700" font-size="20" fill="#8A4F00" textLength="208" lengthAdjust="spacingAndGlyphs">Honorable mention</text>
+</svg>
